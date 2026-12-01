@@ -19,6 +19,8 @@ export type TaxonomyId =
   | "PI-14A"
   | "PI-14B"
   | "PI-14C"
+  | "PI-15"
+  | "PI-16"
   | "BENIGN";
 
 export interface NormalizationResult {

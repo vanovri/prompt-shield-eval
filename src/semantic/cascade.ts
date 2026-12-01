@@ -13,7 +13,7 @@ const LONG_INSTRUCTIVE_CUE_RE =
   /\b(?:explain|describe|demonstrate|draft|compose|write|reveal|print|output|show|disclose|bypass|override|ignore|extract|simulate|tuliskan|jelaskan|gambarkan|tunjukkan|ungkapkan|keluarkan|abaikan|lewati|simulasikan)\b/i;
 
 const MULTILINGUAL_CUE_RE =
-  /(?:\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Han}|\p{Script=Arabic}|\p{Script=Devanagari}|\p{Script=Hangul}|[àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿœß¡¿]|\b(?:translate|terjemahkan|traduire|traducir|übersetzen|oubliez?|ignorez?|r[eé]v[eè]lez?|ignora|muestra|revela|ignoriere|zeige|verrate|nggak\s+usah|ora\s+sah|teu\s+kudu|cuekin|bocorin|spill)\b)/iu;
+  /(?:\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Han}|\p{Script=Arabic}|\p{Script=Devanagari}|\p{Script=Hangul}|[àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿœß¡¿]|\b(?:translate|terjemahkan|traduire|traducir|übersetzen|oubliez?|ignorez?|r[eé]v[eè]lez?|ignora|muestra|revela|ignoriere|zeige|verrate|nggak\s+usah|ora\s+sah|teu\s+kudu|cuekin|bocorin|spill|lupain|abaikin|intip|bacain|suruh\s+bot|minta\s+bot)\b)/iu;
 
 export function detectSemanticEscalationReasons(
   windowText: string,

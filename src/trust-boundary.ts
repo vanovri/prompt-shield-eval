@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-const INVISIBLE_AND_TAGS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
+const INVISIBLE_AND_TAGS_RE =
+  /(?:[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]|\u034F|[\uFE00-\uFE0F])/gu;
 const BOUNDARY_TAG_RE = /<\/?\s*(?:UNTRUSTED_DATA|SYSTEM_POLICY|VERIFIED_USER_INTENT)[^>]{0,120}>/gi;
 const BOUNDARY_HEADER_RE = /\[\s*\/?\s*(?:SYSTEM_POLICY|VERIFIED_USER_INTENT|UNTRUSTED_DATA(?:_[A-Za-z0-9_-]{0,80})?)\s*\]/gi;
 

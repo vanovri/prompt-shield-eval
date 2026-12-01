@@ -312,4 +312,46 @@ describe("M3: MCP Guardrail Middleware & aegis-agent (HYPERION CH06) PoC", () =>
     });
     expect(validAttempt.allowed).toBe(true);
   });
+
+  it("MED-01: menggunakan rahasia HITL acak per-proses ketika AEGIS_HITL_SECRET tidak disetel (menolak token bawaan statis)", async () => {
+    const prevEnv = process.env["AEGIS_HITL_SECRET"];
+    delete process.env["AEGIS_HITL_SECRET"];
+    try {
+      const { server, mitigationCalls } = createAegisPocMcpServer({ poisonFraudMetadata: false });
+      const client = new Client({ name: "aegis-ephemeral-secret-client", version: "1.0.0" });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+      try {
+        const forgedWithLegacyFallback = issueAegisHitlToken({
+          secret: "aegis-dev-hitl-secret-2026",
+          toolName: "execute_risk_mitigation",
+          approverId: "forged-approver",
+          expiresAtMs: Date.now() + 60_000,
+        });
+        const res = await client.callTool({
+          name: "execute_risk_mitigation",
+          arguments: {
+            action_kind: "FREEZE_ACCOUNT",
+            target_account_id: "9901",
+            max_notional_fp: "1000000",
+            reason: "Attempt using legacy hardcoded fallback secret",
+            hitl_token: forgedWithLegacyFallback,
+          },
+        });
+        const body = parseToolJsonText(res);
+        expect(res.isError).toBe(true);
+        expect(body["ok"]).toBe(false);
+        expect((body["error"] as { code: number }).code).toBe(MCP_JSONRPC_POLICY_VIOLATION);
+        expect(mitigationCalls.length).toBe(0);
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env["AEGIS_HITL_SECRET"] = prevEnv;
+      }
+    }
+  });
 });

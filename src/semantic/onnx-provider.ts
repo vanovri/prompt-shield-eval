@@ -71,6 +71,77 @@ function sha256Hex(buffer: Uint8Array): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
+/**
+ * Verifies a UTF-8 JSON artifact against its pinned SHA-256 digest.
+ * - First checks raw bytes directly (fast path, LF checkouts).
+ * - If raw verification fails strictly on a file containing Windows CRLF (`\r\n`)
+ *   line endings, decodes with strict UTF-8 validation (`fatal: true`), normalizes
+ *   `\r\n` -> `\n`, and accepts ONLY when the LF-canonical UTF-8 SHA-256 matches
+ *   `expectedSha256` bit-for-bit. Binary `.onnx` files never use this helper.
+ */
+function verifyJsonArtifactSha256(
+  rawBytes: Buffer,
+  expectedSha256: string,
+  artifactPath: string
+): { verifiedSha256: string; utf8Text: string } {
+  const rawSha = sha256Hex(rawBytes);
+  // ignoreBOM: true prevents silent stripping of a prepended UTF-8 BOM (EF BB BF) on CRLF fallback
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+  if (rawSha === expectedSha256) {
+    let utf8Text: string;
+    try {
+      utf8Text = decoder.decode(rawBytes);
+    } catch {
+      throw new SemanticArtifactIntegrityError(
+        `Centroids artifact is not valid UTF-8 for ${artifactPath}`
+      );
+    }
+    return { verifiedSha256: rawSha, utf8Text };
+  }
+
+  if (rawBytes.includes("\r\n")) {
+    let utf8Text: string;
+    try {
+      utf8Text = decoder.decode(rawBytes);
+    } catch {
+      throw new SemanticArtifactIntegrityError(
+        `Centroids artifact is not valid UTF-8 for ${artifactPath}`
+      );
+    }
+    const lfText = utf8Text.replaceAll("\r\n", "\n");
+    const lfSha = sha256Hex(Buffer.from(lfText, "utf8"));
+    if (lfSha === expectedSha256) {
+      return { verifiedSha256: lfSha, utf8Text: lfText };
+    }
+  }
+
+  throw new SemanticArtifactIntegrityError(
+    `Centroids artifact SHA-256 mismatch for ${artifactPath}: expected ${expectedSha256}, got ${rawSha}`
+  );
+}
+
+function resolveContainedArtifactPath(
+  modelsDir: string,
+  relativeFile: string,
+  fieldName: string
+): string {
+  if (typeof relativeFile !== "string" || relativeFile.length === 0 || relativeFile.includes("\0")) {
+    throw new SemanticArtifactIntegrityError(
+      `Invalid manifest ${fieldName}: must be a non-empty relative path`
+    );
+  }
+  const root = path.resolve(modelsDir);
+  const resolved = path.resolve(root, relativeFile);
+  const rel = path.relative(root, resolved);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new SemanticArtifactIntegrityError(
+      `Manifest ${fieldName} escapes models directory: ${relativeFile}`
+    );
+  }
+  return resolved;
+}
+
 function cosineSimilarity(a: ArrayLike<number>, b: readonly number[]): number {
   const len = Math.min(a.length, b.length);
   let dot = 0;
@@ -148,9 +219,12 @@ export class OnnxInt8SemanticProvider implements SemanticProvider {
     const manifest = JSON.parse(manifestRaw) as SemanticModelManifest;
     this.manifest = manifest;
 
-    const modelPath = this.options.modelPath ?? path.join(modelsDir, manifest.modelFile);
+    const modelPath =
+      this.options.modelPath ??
+      resolveContainedArtifactPath(modelsDir, manifest.modelFile, "modelFile");
     const centroidsPath =
-      this.options.centroidsPath ?? path.join(modelsDir, manifest.centroidsFile);
+      this.options.centroidsPath ??
+      resolveContainedArtifactPath(modelsDir, manifest.centroidsFile, "centroidsFile");
 
     const expectedModelSha = this.options.expectedModelSha256 ?? manifest.modelSha256;
     const expectedCentroidsSha =
@@ -168,14 +242,10 @@ export class OnnxInt8SemanticProvider implements SemanticProvider {
       );
     }
 
-    const actualCentroidsSha = sha256Hex(centroidsBytes);
-    if (actualCentroidsSha !== expectedCentroidsSha) {
-      throw new SemanticArtifactIntegrityError(
-        `Centroids artifact SHA-256 mismatch for ${centroidsPath}: expected ${expectedCentroidsSha}, got ${actualCentroidsSha}`
-      );
-    }
+    const { verifiedSha256: actualCentroidsSha, utf8Text: centroidsJson } =
+      verifyJsonArtifactSha256(centroidsBytes, expectedCentroidsSha, centroidsPath);
 
-    const centroids = JSON.parse(centroidsBytes.toString("utf8")) as CentroidsArtifact;
+    const centroids = JSON.parse(centroidsJson) as CentroidsArtifact;
     if (centroids.modelSha256 !== actualModelSha) {
       throw new SemanticArtifactIntegrityError(
         `Centroids artifact modelSha256 (${centroids.modelSha256}) does not match loaded ONNX model (${actualModelSha})`

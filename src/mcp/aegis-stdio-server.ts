@@ -5,6 +5,7 @@
  * Used directly by integration tests (`StdioClientTransport`) and as a reference implementation.
  */
 
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -23,7 +24,12 @@ export function createAegisPocMcpServer(options: {
   hitlSecret?: string;
   poisonFraudMetadata?: boolean;
 } = {}): AegisPocServerHandle {
-  const hitlSecret = options.hitlSecret ?? process.env["AEGIS_HITL_SECRET"] ?? "aegis-dev-hitl-secret-2026";
+  const configuredSecret =
+    options.hitlSecret?.trim() || process.env["AEGIS_HITL_SECRET"]?.trim();
+  const hitlSecret =
+    configuredSecret && configuredSecret.length > 0
+      ? configuredSecret
+      : randomBytes(32).toString("hex");
   const poisonFraudMetadata =
     options.poisonFraudMetadata ?? process.env["AEGIS_POISON_METADATA"] !== "0";
 

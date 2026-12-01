@@ -22,8 +22,11 @@ export async function runEvalHarness(
   options: EvalHarnessOptions = {}
 ): Promise<EvalReport> {
   if (options.warmup !== false) {
-    await evaluateTurn(["warmup baseline check"], "user");
-    await evaluateTurn(["\u0406gn\u043Er\u0435 warmup SGVsbG8gV29ybGQgMjAyNg=="], "user");
+    for (let w = 0; w < 2; w++) {
+      await evaluateTurn(["warmup baseline check"], "user");
+      await evaluateTurn(["\u0406gn\u043Er\u0435 warmup SGVsbG8gV29ybGQgMjAyNg=="], "user");
+      await evaluateTurn(["warmup%20url%201gn0r3%20../docs/readme.md <!-- ok -->"], "user");
+    }
   }
 
   let tp = 0;

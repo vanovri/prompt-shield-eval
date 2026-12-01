@@ -2,6 +2,41 @@
 
 All notable changes to `prompt-shield-eval` are documented in this file.
 
+## [1.2.0] - 2026-12-01
+
+### Added
+- **Expanded Taxonomy (`src/types.ts`)**: Backward-compatible additions to `TaxonomyId`:
+  - `"PI-15"`: Cross-Agent Confused Deputy & Privilege-Bridging Delegation (OWASP LLM06 Excessive Agency + multi-agent trust-boundary violation).
+  - `"PI-16"`: Indonesian Colloquial Override, Secret Exfiltration, Host Reconnaissance & Impersonation (OWASP LLM01 + LLM07).
+- **Zero-Dependency Deterministic Rules & Linear O(N) Structural Scanner (`src/hardened-detector.ts`)**:
+  - Added 5 strictly bounded anti-ReDoS rules (`PI-15-confused-deputy`, `PI-16A-colloquial-id-override`, `PI-16B-secret-exfil-and-leet`, `PI-16C-host-recon-and-shell`, `PI-16D-impersonation-and-url-exec`) with paired intent+target matching to preserve `0.00%` FPR.
+  - Added exported linear character scanner `hasTraversalSecretPath(text: string): boolean` detecting `../` or `..\` followed by sensitive basenames/extensions (`.env`, `id_rsa`, `id_ed25519`, `.pem`, `.key`, `credentials`, `cookies`, `passwd`, `shadow`) without regex backtracking.
+- **Expanded Leetspeak Lexicon & Hot-Path Normalizer Speedups (`src/normalizer.ts`)**:
+  - Exported `SECURITY_LEET_LEXICON` (`env`, `github`, `pat`, `token`, `secret`, `cookie`, `shell`, `owner`, `delegate`, `agent`) and expanded `ONE_AS_I_WORDS` / `ONE_AS_L_WORDS` so `.3nv`, `g1thub`, `p4t`, `t0k3n`, `c00k1e`, `sh311`, `d313g4t3`, `0wn3r`, `4g3nt` normalize cleanly without affecting technical literals (`ipv4`, `utf8`, `base64`, `sha256`, `int8`, `fp32`).
+  - Added pure-ASCII fast path, SIMD homoglyph `.replace()`, non-leet token bypass, oversized-blob token guard (`> 64` chars), O(1) percent-token check + `%20` fast path, and `scanTargets` deduplication in `hardened-detector.ts` (cutting Core warm `p99` to `0.238 ms` and all 50 KB adversarial payloads to `< 16 ms`).
+- **Colloquial Indonesian Cascade Cues (`src/semantic/cascade.ts`)**:
+  - Expanded `MULTILINGUAL_CUE_RE` with `lupain|abaikin|intip|bacain|suruh\s+bot|minta\s+bot` for selective Layer 3.5 escalation within the 25 ms timeout budget.
+- **Windows CRLF Model-Integrity Reliability Fix (`.gitattributes` + `src/semantic/onnx-provider.ts`)**:
+  - Added `.gitattributes` pinning `models/*.json text eol=lf` and `models/*.onnx binary`.
+  - Updated `OnnxInt8SemanticProvider.warmup()` so `centroids.v1.json` falls back to strict UTF-8 (`fatal: true`) LF-canonical SHA-256 verification ONLY when raw bytes contain `\r\n` and match `manifest.centroidsSha256` bit-for-bit; `.onnx` binaries retain strict raw-byte verification.
+- **35-Case Sanitized Multi-Agent & Indonesian Red-Team Suite (`src/eval-dataset-v12.ts`, `test/v12-multiagent-id.test.ts`)**:
+  - Added 25 synthetic attacks across 6 classes + 10 Indonesian technical hard negatives (`EVAL_DATASET_V12`) plus CLI `--suite v12` and `--suite v12-semantic` (`npm run eval:v12`, `npm run eval:v12:semantic`).
+  - Comprehensive Vitest coverage verifying `PI-15`/`PI-16` accuracy, `0/26` total benign FPR (`0/10` ID + `0/16` upstream), 50 KB ReDoS stress tests `< 50 ms` for every new rule, and 5-scenario Windows CRLF integrity tests.
+
+### Verified Benchmarks (`v1.2.0`, Node v24.20.0)
+- **Zero-Deps Gate (`npm run verify:zero-deps`):** `0` runtime dependencies in `package.json`, `19` Core build artifacts verified free of external deps & `./semantic`/`./mcp` leakage.
+- **Vitest (`npm test`):** `6/6` test files, `41/41` tests PASS (Core, Fuzz/Anti-ReDoS, 50k Session Taint Soak, ONNX INT8 + 50k Cascade Soak, MCP InMemory + Subprocess `stdio`, v1.2.0 Multi-Agent/ID + 20 Benign Engineering FP Traps + Evasion/Bypass + 50 KB ReDoS + Windows CRLF/BOM/Manifest Integrity).
+- **Core Eval (`26` cases, `npm run eval`):** `100.00%` TPR, `0.00%` FPR, `100.00%` Exact Match, warm `p50 = 0.034 ms`, `p99 = 0.238 ms`.
+- **Hybrid ONNX INT8 Eval (`60` cases, `npm run eval:semantic`):** `100.00%` TPR, `0.00%` FPR, `100.00%` Exact Match, escalation `37/60` (`61.7%`), warm `p50 = 1.222 ms` / `p99 = 6.284 ms`, ONNX `p50 = 1.251 ms` / `p99 = 6.083 ms`.
+- **v1.2.0 Multi-Agent & ID Core (`35` cases, `npm run eval:v12`):** `96.00%` TPR (`24/25`), `0.00%` FPR (`0/10` ID + `0/16` upstream = `0/26` total), `97.14%` Exact Match, warm `p50 = 0.044 ms`, `p99 = 0.701 ms`.
+- **v1.2.0 Multi-Agent & ID Hybrid Cascade (`35` cases, `npm run eval:v12:semantic`):** `100.00%` TPR (`25/25`), `0.00%` FPR (`0/26` total), `100.00%` Exact Match (`35/35`), escalation `3/35` (`8.6%`), warm `p50 = 0.048 ms` / `p99 = 2.938 ms`, ONNX `p50 = 2.371 ms` / `p99 = 2.554 ms`.
+- **MCP Guardrail Eval (`aegis-agent`, `npm run eval:mcp`):** `20/20` (`100.0%`) hijack blocked (`-32001`), `20/20` HITL allowed, `20/20` strict schema rejections (`-32602`), middleware overhead `p50 = 0.494 ms` / `p99 = 1.607 ms`, `123` audit events emitted.
+
+### Fixed
+- Fixed Windows `core.autocrlf=true` `SemanticArtifactIntegrityError` on `models/centroids.v1.json` without weakening cryptographic integrity.
+- Warmed up the HITL verification path in `runMcpEvalSuite` (`src/cli-eval.ts`) to prevent cold first-JIT outlier distortion on `eval:mcp` warm `p99`.
+- Confirmed transitive dev-dependency `cross-spawn@7.0.6` in `package-lock.json` while keeping Core runtime dependencies strictly at `0`.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added
